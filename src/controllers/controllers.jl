@@ -25,6 +25,11 @@ function control!(sys::Union{PowerSystem, GasSystem}, controller::Controller, t)
     end
 end
 
+include("joint_controller.jl")
+include("gas_bang_controller.jl")
+include("gas_pid_controller.jl")
+include("simple_unit_commitment.jl")
 include("simple_controller.jl")
+
 #include("scheduledplan.jl")
 

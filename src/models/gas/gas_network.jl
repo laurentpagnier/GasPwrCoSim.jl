@@ -14,8 +14,6 @@ mutable struct GasNetworkModel <: GasSystem
     max_injections::Dict{Int,Float64}
 end
 
-q_nodal_local = (i,t) -> 0.0 # will fix this later
-
 function GasNetworkModel(;
         gas_folder = "../../GasNetModel.jl/data",
         duration = 96 * 15,
@@ -25,32 +23,22 @@ function GasNetworkModel(;
         max_injections = Dict{Int,Float64}(1 => 193.77, 8 => 290.83),
         kwargs...
     )
-    ginfo = GasInfo(gas_folder)
+    ginfo = GasInfo(folder=gas_folder)
     T = dt * 60 # convert to seconds
-    @mtkcompile sys = GasNetModel.GasSystem(ginfo=ginfo, dx=dx);
-    tspan = (0.0, T);
-    nodal_flows = copy(ginfo.nodes.initial_nodal_flow)
-    q_nodal_local = (i,t) -> nodal_flows[i] 
-
-    sys = substitute(sys, Dict(GasNetModel.q_nodal => q_nodal_local))
-    # run a simulation with constant boundary cond to get steady initial cond
-    prob = ODEProblem(sys, Dict(), (0, 40_000));
+    @mtkcompile sys = GasNetModel.create_gas_sys(ginfo, dx=dx);
+    nodal_flows = copy(ginfo.nodes.default_nodal_flow)
+    GasNetModel._q_nodal[] = (i,t) -> nodal_flows[Int(i)]
+    prob = ODEProblem(sys, Dict(), (0, T), jac = true, sparse=true, simplify=false)
     sol = solve(prob, save_everystep=false, save_start=false)
     u0 = deepcopy(sol)
     
     n_sub = size(ginfo.nodes,1)
     nodal_pressure = zeros(n_sub) # will be populated later
-
+    
     gas_sys = GasNetworkModel(ginfo, sys, prob, u0, sol,
         nodal_pressure, nodal_flows, gas_injection, max_injections)
-
-    #redefine the problem to be based on directly on gas_sys quantities
-    # TODO see if there is a cleaner way to do that
-    @mtkcompile sys = GasNetModel.GasSystem(ginfo=ginfo, dx=dx)
-    q_nodal_local = (i,t) -> gas_sys.nodal_flows[i] 
-    gas_sys.sys = substitute(sys, Dict(GasNetModel.q_nodal => q_nodal_local))
-    gas_sys.prob = ODEProblem(gas_sys.sys, gas_sys.u0.u[end], (0, T))
-    gas_sys
+    #gas_sys.prob = ODEProblem(gas_sys.sys, gas_sys.u0.u[end], (0, T), jac = true)
+    #gas_sys
 end
 
 
@@ -64,6 +52,7 @@ end
 function reset!(model::GasNetworkModel)
     model.sol = deepcopy(model.u0)
     get_nodal_pressure!(model) #update pressure
+    GasNetModel._q_nodal[] = (i,t) -> model.nodal_flows[Int(i)]
     nothing
 end
 

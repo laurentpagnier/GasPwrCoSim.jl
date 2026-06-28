@@ -18,7 +18,7 @@ end
 
 function OPFModel(;
         pwr_folder = "../data/power_data",
-        PM_case = "../data/power_data/network.json",
+        PM_case = nothing,
         reserve = 450.0, # in MW 
         dt = 5, # min
         init_interval = nothing,
@@ -29,6 +29,7 @@ function OPFModel(;
       
     df = DataFrame(CSV.File(joinpath(pwr_folder, "demand_profile.csv")))
     elc_demand = Dict([k => LinearInterpolation(df[:,:time], df[:,Symbol(k)]./100)  for k in setdiff(names(df), ["time"])]) # 100 = BaseMVA
+    PM_case = isnothing(PM_case) ? pwr_folder * "/network.json" : PM_case
     PMModel = PowerModels.parse_file(PM_case)
     units = create_fleet(PMModel, dt = dt)
     add_energy_not_serve_price!(PMModel)
@@ -125,7 +126,7 @@ function create_fleet(
     sb = model["baseMVA"]
     units = Unit[]
     for (i, g) in model["gen"]
-        push!(units, Unit(pmin = sb*g["pmin"], pmax = sb*g["pmax"],
+        push!(units, GasDieselUnit(pmin = sb*g["pmin"], pmax = sb*g["pmax"],
             gas_loc = g["gas_loc"],
             cost = Dict(:main_cost => g["main_cost"], :sec_cost => g["sec_cost"]),
             prob = prob_per_class[Symbol(class)],

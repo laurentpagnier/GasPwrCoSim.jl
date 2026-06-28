@@ -1,6 +1,8 @@
 #export Unit
 
-mutable struct Unit
+
+
+mutable struct GasDieselUnit <: Unit
     pmin::Real
     pmax::Real
     p::Real
@@ -20,7 +22,7 @@ mutable struct Unit
 end
 
 
-function Unit(;pmin = 75, pmax = 125, turbine_efficiency = 0.1,
+function GasDieselUnit(;pmin = 75, pmax = 125, turbine_efficiency = 0.1,
     pressure_out = 50, gas_loc = nothing,  status=:offline, p = 0.0,
     cost = Dict(:main_cost => 30, :sec_cost => 400),
     prob = Dict(:p_abort => 0.01, :p_succ => 0.98, :p_fail => 0.01, :p_start => 0.95),
@@ -59,14 +61,14 @@ function Unit(;pmin = 75, pmax = 125, turbine_efficiency = 0.1,
     end
     state2int, int2state, act2int, int2act
     
-    Unit(pmin, pmax, p, p -> get_fuel_input(p,pmax,:CC_eff), trans_steps,
+    GasDieselUnit(pmin, pmax, p, p -> get_fuel_input(p,pmax,:CC_eff), trans_steps,
         start_steps, cost, prob, pressure_out, gas_loc, pwr_bus, status,
         state2int, int2state, act2int, int2act)
         
 end
 
 
-function action_on_unit!(unit::Unit, a::Symbol)
+function action_on_unit!(unit::GasDieselUnit, a::Symbol)
     changed = false # here to make sure that the state is update only once
     if unit.status == :main_fuel
 
@@ -297,17 +299,17 @@ end
 
 
 
-is_trans_main(u::Unit) = contains(string(u.status), "toward_main")
-is_start_main(u::Unit) = contains(string(u.status), "start_main")
-is_trans_sec(u::Unit) = contains(string(u.status), "toward_sec")
-is_start_sec(u::Unit) = contains(string(u.status), "start_sec")
-is_offline(u::Unit) = u.status == :offline
-is_transitioning(u::Unit) = contains(string(u.status), "toward_")
-is_starting(u::Unit) = contains(string(u.status), "start")
-is_generating(u::Unit) = u.status in [:main_fuel; :sec_fuel] || contains(string(u.status), "toward")
-is_on_gas(u::Unit) = u.status == :main_fuel || contains(string(u.status), "toward_sec")
-is_on_main(u::Unit) = u.status == :main_fuel
-is_on_sec(u::Unit) = u.status == :sec_fuel
+is_trans_main(u::GasDieselUnit) = contains(string(u.status), "toward_main")
+is_start_main(u::GasDieselUnit) = contains(string(u.status), "start_main")
+is_trans_sec(u::GasDieselUnit) = contains(string(u.status), "toward_sec")
+is_start_sec(u::GasDieselUnit) = contains(string(u.status), "start_sec")
+is_offline(u::GasDieselUnit) = u.status == :offline
+is_transitioning(u::GasDieselUnit) = contains(string(u.status), "toward_")
+is_starting(u::GasDieselUnit) = contains(string(u.status), "start")
+is_generating(u::GasDieselUnit) = u.status in [:main_fuel; :sec_fuel] || contains(string(u.status), "toward")
+is_on_gas(u::GasDieselUnit) = u.status == :main_fuel || contains(string(u.status), "toward_sec")
+is_on_main(u::GasDieselUnit) = u.status == :main_fuel
+is_on_sec(u::GasDieselUnit) = u.status == :sec_fuel
 
 function get_fuel_input(output, pmax, unit_type;
     unit_type_params = Dict(
@@ -365,4 +367,13 @@ function create_fleet(;
     end
 
     units
+end
+
+
+
+mutable struct GenericUnit <: Unit
+    pmin::Real
+    pmax::Real
+    p::Real
+    status::Symbol
 end
