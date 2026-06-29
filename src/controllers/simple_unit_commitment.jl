@@ -3,20 +3,15 @@ export SimpleUnitCommitment
 
 mutable struct SimpleUnitCommitment
     max_act::Int
-    emergency_mode::Symbol
 end
 
 function SimpleUnitCommitment(; max_act= 5, kwargs...)
-    return SimpleUnitCommitment(max_act, :regular)
+    return SimpleUnitCommitment(max_act)
 end
 
-function reset!(controller::SimpleUnitCommitment)
-    controller.emergency_mode = :regular
-end
+reset!(controller::SimpleUnitCommitment) = nothing
+display(controller::SimpleUnitCommitment) = nothing
 
-function display(controller::SimpleUnitCommitment)
-    print("status=$(controller.emergency_mode) | ")
-end
 
 function control!(model::CongestionFreeModel, controller::SimpleUnitCommitment, t, shared)
     #check the number of busy unit
@@ -139,7 +134,7 @@ function GasPwrCoSim.control!(model::OPFModel, controller::SimpleUnitCommitment,
         sens_order = sortperm(sensitivity,rev=true)
         i = 1
         while amount > 0.0 && i <= length(id_off) && avail_act > 0
-            action[id_off[sens_order[i]]] = controller.emergency_mode == :regular ? :start_main : :start_sec
+            action[id_off[sens_order[i]]] = shared[:emergency_mode] == :regular ? :start_main : :start_sec
             amount -= units[id_off[sens_order[i]]].pmax
             avail_act -= 1
             i += 1
