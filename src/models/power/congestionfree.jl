@@ -2,7 +2,6 @@ export CongestionFreeModel
 import Interpolations.LinearInterpolation
 import Interpolations.Extrapolation
 
-#include("unit.jl")
 
 mutable struct CongestionFreeModel <: PowerSystem
     units::Vector{Unit}

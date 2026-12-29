@@ -1,5 +1,34 @@
 export FleetLogger
 
+
+mutable struct FleetLogger <: Logger
+    gen::Vector{Float64}
+    act::Vector{Float64}
+    off::Vector{Float64}
+    time::Vector{Float64}
+end
+
+function FleetLogger(; kwargs...)
+    FleetLogger(Float64[], Float64[], Float64[], Float64[])
+end
+
+function reset!(logger::FleetLogger)
+    logger.gen = Float64[]
+    logger.act = Float64[]
+    logger.off = Float64[]
+	logger.time = Float64[]
+end
+
+
+function record!(logger::FleetLogger, elc_sys::Union{CongestionFreeModel,OPFModel}, t::Float64) 
+    push!(logger.gen, sum([is_generating(u) ? u.pmax : 0.0  for u in elc_sys.units]))
+    push!(logger.act, sum([is_acting(u) ? u.pmax : 0.0 for u in elc_sys.units]))
+    push!(logger.off, sum([is_offline(u) ? u.pmax : 0.0 for u in elc_sys.units]))
+    push!(logger.time, t)
+end
+
+
+#=
 mutable struct FleetLogger <: Logger
     main::Vector{Int}
     sec::Vector{Int}
@@ -37,4 +66,4 @@ function record!(logger::FleetLogger, elc_sys::Union{CongestionFreeModel,OPFMode
     push!(logger.st_s, sum([is_start_sec(u) for u in elc_sys.units]))
     push!(logger.time, t)
 end
-
+=#
