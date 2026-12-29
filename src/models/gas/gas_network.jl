@@ -63,16 +63,18 @@ function step!(pwr_sys::Union{CongestionFreeModel,OPFModel}, gas_sys::GasNetwork
     # compute the gas gas_withdrawal based on the power dispatch
     gas_sys.nodal_flows[:] .= 0.0 # reset
     for u in pwr_sys.units
-        if u.status == :main_fuel
-            coeff = 1.0
-        elseif contains(string(u.status), "toward_sec")
-            # symbols follow the convention toward_sec_n, thus convert the n into an integer
-            n = parse(Float64, string(u.status)[12:end])
-            coeff = n / (u.trans_steps + 1) # assuming it goes form 0 to 100 in n+1 steps
-        else
-            coeff = 0.0
+        if typeof(u) == GasDieselUnit
+            if u.status == :main_fuel
+                coeff = 1.0
+            elseif contains(string(u.status), "toward_sec")
+                # symbols follow the convention toward_sec_n, thus convert the n into an integer
+                n = parse(Float64, string(u.status)[12:end])
+                coeff = n / (u.trans_steps + 1) # assuming it goes form 0 to 100 in n+1 steps
+            else
+                coeff = 0.0
+            end
+            gas_sys.nodal_flows[u.gas_loc] -= coeff * u.fuel_input(u.p)
         end
-        gas_sys.nodal_flows[u.gas_loc] -= coeff * u.fuel_input(u.p)
     end
     
     # add gas injection (if any)
@@ -86,8 +88,10 @@ function step!(pwr_sys::Union{CongestionFreeModel,OPFModel}, gas_sys::GasNetwork
     #update nodal pressures and shutdown unit if local pressure is too low
     get_nodal_pressure!(gas_sys)
     for u in pwr_sys.units
-        if gas_sys.nodal_pressure[u.gas_loc] < u.pressure_out && is_on_gas(u)
-            u.status = :offline
+        if typeof(u) == GasDieselUnit
+            if gas_sys.nodal_pressure[u.gas_loc] < u.pressure_out && is_on_gas(u)
+                u.status = :offline
+            end
         end
     end
     nothing
@@ -115,10 +119,11 @@ function run_gas_step!(gas_sys::GasNetworkModel)
     nothing
 end
 
-function display(model::GasNetworkModel)
+
+function GasPwrCoSim.display(model::GasNetworkModel)
     pressure = model.nodal_pressure
     pmin, pmax = round(minimum(pressure), digits=1), round(maximum(pressure), digits=1)
     linepack = round(GasPwrCoSim.get_linepack(model), digits=-4)
-    inj = values(model.gas_injections) |> sum
+    inj = values(model.gas_injections) |> sum |> v -> round(v, digits=1)
     print("pressure=(pmin:$pmin, pmax:$pmax) | inj=$inj | linepack=$linepack | ")
 end

@@ -27,14 +27,19 @@ end
 
 
 function display(controller::JointController)
-    display(controller.pwr_controller)
-    display(controller.gas_controller)
+    sf = controller.shared_features
+    cont = controller.pwr_controller
+    arg = Tuple{typeof(cont), Dict{Symbol,Any}}
+    hasmethod(display, arg) ? display(cont, sf) : display(cont)
+    cont = controller.gas_controller
+    arg = Tuple{typeof(cont), Dict{Symbol,Any}}
+    hasmethod(display, arg) ? display(cont, sf) : display(cont)
     nothing
 end
 
 function GasPwrCoSim.reset!(controller::JointController)
-    for k in keys(controller.shared_default)
-        controller.shared_features[k] = deepcopy(controller.shared_default[k])
+    for (k,v) in controller.shared_default
+        controller.shared_features[k] = deepcopy(v)
     end
     reset!(controller.pwr_controller)
     reset!(controller.gas_controller)

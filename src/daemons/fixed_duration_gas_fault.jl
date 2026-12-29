@@ -31,7 +31,14 @@ function GasPwrCoSim.perturb!(daemon::FixedDurationGasFault,  gas_sys::GasNetwor
                 gas_sys.gas_injections[i] = min(gas_sys.gas_injections[i], gas_sys.max_injections[i])
             end
         else
-            # DOTO reduction is a dictionary
+            for (i,v) in daemon.reduction
+                if i in keys(gas_sys.max_injections)
+                    gas_sys.max_injections[i] = (1.0 - v) * daemon.stored_values["max_injections"][i]
+                    gas_sys.gas_injections[i] = min(gas_sys.gas_injections[i], gas_sys.max_injections[i])
+                else
+                    @warn "No injection as substation $i"
+                end
+            end
         end
     end
     if t > daemon.t_start + daemon.duration

@@ -23,6 +23,17 @@ function control!(model::CongestionFreeModel, controller::SimpleUnitCommitment, 
     units = model.units
     action = repeat([:do_nothing],length(units))
     
+    if shared[:emergency_mode] == :regular
+        #pool = findall([u.status == :offline for u in units])
+        avail_units = findall([u.status == :sec_fuel for u in units])
+        while avail_act > 0 && length(avail_units) > 0
+            id = rand(1:length(avail_units))
+            action[avail_units[id]] = :transition
+            deleteat!(avail_units, id)
+            avail_act -= 1
+        end
+    end
+    
     if shared[:emergency_mode] == :emergency
         # check if in a load shed situation
         #k = controler.max_act
@@ -37,7 +48,7 @@ function control!(model::CongestionFreeModel, controller::SimpleUnitCommitment, 
             # TODO better selection based on pressures (min first)
         end
     end
-    demand = GasPwrCoSim.get_current_demand(model, t)
+    demand = get_current_demand(model, t)
     direction, amount = trival_fleet_adjustment(model, demand)
     if direction == :startup
         pool = findall([u.status == :offline for u in units])
@@ -68,19 +79,29 @@ function control!(model::CongestionFreeModel, controller::SimpleUnitCommitment, 
     end
 
     for (i, a) in enumerate(action)
-        GasPwrCoSim.action_on_unit!(units[i], a)
+        action_on_unit!(units[i], a)
     end
     nothing
 end
 
 
 function GasPwrCoSim.control!(model::OPFModel, controller::SimpleUnitCommitment, t, shared)
-
     #check the number of busy unit
-    used_act = sum([is_starting(u) || is_transitioning(u) for u in model.units])
+    used_act = sum([GasPwrCoSim.is_acting(u) for u in model.units])
     avail_act = max(controller.max_act - used_act, 0.0)
     units = model.units
     action = repeat([:do_nothing],length(units))
+    
+    if shared[:emergency_mode] == :regular
+        #pool = findall([u.status == :offline for u in units])
+        avail_units = findall([u.status == :sec_fuel for u in units])
+        while avail_act > 0 && length(avail_units) > 0
+            id = rand(1:length(avail_units))
+            action[avail_units[id]] = :transition
+            deleteat!(avail_units, id)
+            avail_act -= 1
+        end
+    end
     
     if shared[:emergency_mode] == :emergency
         # check if in a load shed situation
@@ -98,8 +119,8 @@ function GasPwrCoSim.control!(model::OPFModel, controller::SimpleUnitCommitment,
     end
     
     ptdf = calc_eigen_ptdf(model.PMModel)
-    demand = model.PMModel["baseMVA"] * sum([v for (i,v) in  GasPwrCoSim.get_current_demand(model, t)])
-    direction, amount = GasPwrCoSim.trival_fleet_adjustment(model, demand)
+    demand = model.PMModel["baseMVA"] * sum([v for (i,v) in  get_current_demand(model, t)])
+    direction, amount = trival_fleet_adjustment(model, demand)
     # select units to shut based on their effects on
     # normalized flows
     fn = zeros(length(model.PMModel["branch"]))
@@ -117,6 +138,7 @@ function GasPwrCoSim.control!(model::OPFModel, controller::SimpleUnitCommitment,
     
     if direction == :shutdown
         id_on = findall([u.status ∈ [:main_fuel, :sec_fuel] for u in units])
+        # TODO
         sensitivity = vec(sum(f_sense .* ptdf[id_perm[1:selected],bus_id[id_on]], dims=1))
         sens_order = sortperm(sensitivity)
         i = 1
@@ -134,7 +156,11 @@ function GasPwrCoSim.control!(model::OPFModel, controller::SimpleUnitCommitment,
         sens_order = sortperm(sensitivity,rev=true)
         i = 1
         while amount > 0.0 && i <= length(id_off) && avail_act > 0
-            action[id_off[sens_order[i]]] = shared[:emergency_mode] == :regular ? :start_main : :start_sec
+            if typeof(units[id_off[sens_order[i]]]) == GasPwrCoSim.GasDieselUnit
+                action[id_off[sens_order[i]]] = shared[:emergency_mode] == :regular ? :start_main : :start_sec
+            else
+                action[id_off[sens_order[i]]] = :start
+            end
             amount -= units[id_off[sens_order[i]]].pmax
             avail_act -= 1
             i += 1
@@ -149,8 +175,8 @@ end
 
 
 function trival_fleet_adjustment(model, demand)
-    gen_min = [GasPwrCoSim.is_generating(u) ? u.pmin : 0.0 for u in model.units] |> sum
-    gen_max = [GasPwrCoSim.is_generating(u) ? u.pmax : 0.0 for u in model.units] |> sum
+    gen_min = [is_generating(u) ? u.pmin : 0.0 for u in model.units] |> sum
+    gen_max = [is_generating(u) ? u.pmax : 0.0 for u in model.units] |> sum
     reserve = model.reserve
     if  demand  < gen_min
         amount = gen_min - demand
@@ -161,4 +187,9 @@ function trival_fleet_adjustment(model, demand)
     else
         return :do_nothing, 0. 
     end
+end
+
+
+function display(controller::SimpleUnitCommitment, shared_features::Dict{Symbol,Any})
+    print(shared_features[:emergency_mode])
 end
